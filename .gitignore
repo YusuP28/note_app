@@ -15,6 +15,7 @@ android/app/debug/
 android/app/profile/
 android/app/release/
 android/key.properties
+android/local.properties
 android/app/google-services.json
 *.jks
 *.keystore
@@ -50,3 +51,8 @@ full_log.txt
 # Backup files (jangan commit)
 *.bak-*
 *.old.txt
+
+# ============================================
+# Tool output (generated, jangan commit)
+# ============================================
+graphify-out/
