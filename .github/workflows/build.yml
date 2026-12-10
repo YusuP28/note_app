@@ -47,6 +47,17 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      - name: Determine build mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ github.event.inputs.build_type }}" >> $GITHUB_OUTPUT
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "mode=release-split" >> $GITHUB_OUTPUT
+          else
+            echo "mode=debug" >> $GITHUB_OUTPUT
+          fi
+
       - name: Generate google-services.json (untuk release)
         if: steps.mode.outputs.mode != 'debug'
         env:
@@ -57,17 +68,6 @@ jobs:
             echo "[OK] google-services.json generated"
           else
             echo "[!] GOOGLE_SERVICES_JSON secret tidak diset — build release mungkin gagal"
-          fi
-
-      - name: Determine build mode
-        id: mode
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "mode=${{ github.event.inputs.build_type }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            echo "mode=release-split" >> $GITHUB_OUTPUT
-          else
-            echo "mode=debug" >> $GITHUB_OUTPUT
           fi
 
       - name: Decode keystore (hanya release)
