@@ -17,6 +17,9 @@ class MainActivity : FlutterFragmentActivity() {
     // ===FITUR 2: Home screen widget (pinned notes) START===
     private val WIDGET_CHANNEL = "com.yusup28.note_app/widget"
     // ===FITUR 2: Home screen widget (pinned notes) END===
+    // ===FITUR 4: Export PDF catatan START===
+    private val EXPORT_CHANNEL = "com.yusup28.note_app/export"
+    // ===FITUR 4: Export PDF catatan END===
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -129,5 +132,94 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         // ===FITUR 2: Home screen widget (pinned notes) END===
+
+        // ===FITUR 4: Export PDF catatan START===
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EXPORT_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "writePdf" -> {
+                        val title = call.argument<String>("title") ?: ""
+                        val body = call.argument<String>("body") ?: ""
+                        val path = call.argument<String>("path") ?: ""
+                        if (path.isEmpty()) {
+                            result.error("ARG", "Missing path", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            writeNotePdf(title, body, path)
+                            result.success(path)
+                        } catch (e: Exception) {
+                            result.error("PDF", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // ===FITUR 4: Export PDF catatan END===
     }
+
+    // ===FITUR 4: Export PDF catatan START===
+    /// Tulis judul dan isi catatan ke berkas PDF A4 dengan pemisah halaman otomatis.
+    private fun writeNotePdf(title: String, body: String, path: String) {
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 48
+        val contentWidth = pageWidth - margin * 2
+
+        val titlePaint = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG).apply {
+            textSize = 20f
+            isFakeBoldText = true
+            color = android.graphics.Color.BLACK
+        }
+        val bodyPaint = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG).apply {
+            textSize = 12f
+            color = android.graphics.Color.DKGRAY
+        }
+        val titleText = if (title.isEmpty()) "Tanpa Judul" else title
+        val titleLayout = android.text.StaticLayout(
+            titleText, titlePaint, contentWidth,
+            android.text.Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false
+        )
+        val bodyLayout = android.text.StaticLayout(
+            body, bodyPaint, contentWidth,
+            android.text.Layout.Alignment.ALIGN_NORMAL, 1.2f, 0f, false
+        )
+
+        val doc = android.graphics.pdf.PdfDocument()
+        try {
+            var top = 0f // posisi awal isi badan (koordinat layout)
+            var pageNo = 1
+            var first = true
+            do {
+                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo
+                    .Builder(pageWidth, pageHeight, pageNo).create()
+                val page = doc.startPage(pageInfo)
+                val canvas = page.canvas
+                var yStart = margin.toFloat()
+                if (first) {
+                    canvas.save()
+                    canvas.translate(margin.toFloat(), yStart)
+                    titleLayout.draw(canvas)
+                    canvas.restore()
+                    yStart += titleLayout.height + 24f
+                }
+                val bottom = (pageHeight - margin).toFloat()
+                val avail = bottom - yStart
+                canvas.save()
+                canvas.clipRect(margin.toFloat(), yStart, (pageWidth - margin).toFloat(), bottom)
+                canvas.translate(margin.toFloat(), yStart - top)
+                bodyLayout.draw(canvas)
+                canvas.restore()
+                top += avail
+                doc.finishPage(page)
+                pageNo++
+                first = false
+            } while (top < bodyLayout.height)
+
+            java.io.FileOutputStream(path).use { doc.writeTo(it) }
+        } finally {
+            doc.close()
+        }
+    }
+    // ===FITUR 4: Export PDF catatan END===
 }

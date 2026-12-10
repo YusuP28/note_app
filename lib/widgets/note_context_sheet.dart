@@ -77,6 +77,10 @@ Future<String?> showNoteContextSheet(BuildContext context, Note note) async {
               note.isLocked ? 'Buka Kunci' : 'Kunci Catatan',
               'lock',
             ),
+          // ===FITUR 4: Export PDF catatan START===
+          // Aksi: Bagikan sebagai PDF
+          _tile(ctx, Icons.picture_as_pdf_outlined, 'Bagikan sebagai PDF', 'export_pdf'),
+          // ===FITUR 4: Export PDF catatan END===
           // Aksi: Bagikan sebagai TXT
           _tile(ctx, Icons.text_snippet_outlined,
               'Bagikan sebagai .txt', 'share_txt'),
@@ -169,6 +173,17 @@ Future<void> handleNoteAction(
         debugPrint('context lock error: $e');
       }
       break;
+
+    // ===FITUR 4: Export PDF catatan START===
+    case 'export_pdf':
+      if (!await assertUnlocked(context, note)) return;
+      try {
+        await ExportService().shareAsPdf(note);
+      } catch (e) {
+        debugPrint('context export_pdf error: $e');
+      }
+      break;
+    // ===FITUR 4: Export PDF catatan END===
 
     case 'share_txt':
       if (!await assertUnlocked(context, note)) return;
