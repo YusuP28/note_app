@@ -11,7 +11,9 @@ class DatabaseService {
   DatabaseService._internal();
 
   static Database? _db;
-  static const int _version = 3;
+  // ===FITUR 1: FTS5 full-text search START===
+  static const int _version = 4;
+  // ===FITUR 1: FTS5 full-text search END===
   static const String _dbName = 'note_app_v7.db';
 
   Future<Database> get database async {
@@ -106,8 +108,90 @@ class DatabaseService {
 
     await _createAttachmentsSchema(db);
 
+    // ===FITUR 1: FTS5 full-text search START===
+    await _createFtsSchema(db);
+    // ===FITUR 1: FTS5 full-text search END===
+
     debugPrint('DB created OK');
   }
+
+  // ===FITUR 1: FTS5 full-text search START===
+  /// Membuat virtual table FTS5 + trigger sinkronisasi dengan tabel notes.
+  /// FTS5 tersedia bawaan di SQLite (sqflite), tanpa dependensi pubspec baru.
+  Future<void> _createFtsSchema(Database db) async {
+    await db.execute('''
+      CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+        id UNINDEXED,
+        title,
+        plain_text
+      )
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS notes_fts_insert AFTER INSERT ON notes
+      BEGIN
+        INSERT INTO notes_fts(id, title, plain_text)
+        VALUES (new.id, new.title, new.plain_text);
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS notes_fts_update AFTER UPDATE ON notes
+      BEGIN
+        DELETE FROM notes_fts WHERE id = old.id;
+        INSERT INTO notes_fts(id, title, plain_text)
+        VALUES (new.id, new.title, new.plain_text);
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS notes_fts_delete AFTER DELETE ON notes
+      BEGIN
+        DELETE FROM notes_fts WHERE id = old.id;
+      END
+    ''');
+  }
+
+  /// Isi ulang indeks FTS dari data notes yang sudah ada (dipakai saat migrasi).
+  Future<void> _backfillFts(Database db) async {
+    await db.execute('DELETE FROM notes_fts');
+    await db.execute('''
+      INSERT INTO notes_fts(id, title, plain_text)
+      SELECT id, title, plain_text FROM notes
+    ''');
+  }
+
+  /// Bangun query FTS MATCH yang aman dari input pengguna.
+  /// Setiap token dibungkus tanda kutip (frasa) lalu digabung dengan AND,
+  /// dan tanda kutip dalam token di-escape agar tidak merusak sintaks.
+  static String buildFtsQuery(String raw) {
+    final tokens =
+        raw.toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    return tokens
+        .map((t) => '"${t.replaceAll('"', '""')}"')
+        .join(' ');
+  }
+
+  /// Pencarian full-text memakai FTS5 MATCH + ranking bm25.
+  /// Mengembalikan baris notes lengkap + kolom `snippet` (highlight) & `tag_ids`.
+  Future<List<Map<String, dynamic>>> searchNotes(String query,
+      {int limit = 100}) async {
+    final db = await database;
+    final match = buildFtsQuery(query);
+    if (match.isEmpty) return [];
+    final rows = await db.rawQuery('''
+      SELECT n.*,
+        snippet(notes_fts, 2, '\u0001', '\u0002', '...', 14) AS snippet,
+        (SELECT GROUP_CONCAT(tag_id) FROM note_tags WHERE note_id = n.id)
+          AS tag_ids
+      FROM notes_fts
+      JOIN notes n ON n.id = notes_fts.id
+      WHERE notes_fts MATCH ?
+        AND n.is_trashed = 0
+        AND n.is_archived = 0
+      ORDER BY bm25(notes_fts), n.updated_at DESC
+      LIMIT ?
+    ''', [match, limit]);
+    return rows;
+  }
+  // ===FITUR 1: FTS5 full-text search END===
 
   Future<void> _createAttachmentsSchema(Database db) async {
     await db.execute('''
@@ -134,6 +218,12 @@ class DatabaseService {
     if (oldV < 3) {
       await _ensureBgOpacityColumn(db);
     }
+    // ===FITUR 1: FTS5 full-text search START===
+    if (oldV < 4) {
+      await _createFtsSchema(db);
+      await _backfillFts(db);
+    }
+    // ===FITUR 1: FTS5 full-text search END===
   }
 
   /// Migrasi aman: pastikan kolom transparansi background catatan ada.

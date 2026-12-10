@@ -11,6 +11,11 @@ class NoteCard extends StatelessWidget {
   final bool gridMode;
   final bool selected;
   final bool selectionMode;
+  // ===FITUR 1: FTS5 full-text search START===
+  /// Cuplikan hasil pencarian FTS5. Marker \u0001 ... \u0002 menandai
+  /// bagian teks yang cocok dan akan di-highlight.
+  final String? snippet;
+  // ===FITUR 1: FTS5 full-text search END===
 
   const NoteCard({
     super.key,
@@ -20,7 +25,51 @@ class NoteCard extends StatelessWidget {
     this.gridMode = false,
     this.selected = false,
     this.selectionMode = false,
+    // ===FITUR 1: FTS5 full-text search START===
+    this.snippet,
+    // ===FITUR 1: FTS5 full-text search END===
   });
+
+  // ===FITUR 1: FTS5 full-text search START===
+  /// Ubah cuplikan FTS5 (dengan marker \u0001/\u0002) menjadi TextSpan ber-highlight.
+  static TextSpan buildSnippetSpan(
+    String raw, {
+    required TextStyle base,
+    required Color highlight,
+  }) {
+    final spans = <TextSpan>[];
+    final buf = StringBuffer();
+    var inMatch = false;
+    void flush() {
+      if (buf.isEmpty) return;
+      spans.add(TextSpan(
+        text: buf.toString(),
+        style: inMatch
+            ? base.copyWith(
+                color: highlight,
+                fontWeight: FontWeight.w700,
+                backgroundColor: highlight.withOpacity(0.14),
+              )
+            : base,
+      ));
+      buf.clear();
+    }
+
+    for (final ch in raw.split('')) {
+      if (ch == '\u0001') {
+        flush();
+        inMatch = true;
+      } else if (ch == '\u0002') {
+        flush();
+        inMatch = false;
+      } else {
+        buf.write(ch);
+      }
+    }
+    flush();
+    return TextSpan(children: spans, style: base);
+  }
+  // ===FITUR 1: FTS5 full-text search END===
 
   @override
   Widget build(BuildContext context) {
@@ -111,16 +160,32 @@ class NoteCard extends StatelessWidget {
               ),
               if (!note.isLocked && note.plainText.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  note.plainText,
-                  maxLines: gridMode ? 3 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                Builder(builder: (_) {
+                  // ===FITUR 1: FTS5 full-text search START===
+                  final baseStyle = TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: gridMode ? 11 : 13,
                     height: 1.3,
-                  ),
-                ),
+                  );
+                  if (snippet != null && snippet.isNotEmpty) {
+                    return RichText(
+                      maxLines: gridMode ? 3 : 3,
+                      overflow: TextOverflow.ellipsis,
+                      text: buildSnippetSpan(
+                        snippet,
+                        base: baseStyle,
+                        highlight: scheme.primary,
+                      ),
+                    );
+                  }
+                  // ===FITUR 1: FTS5 full-text search END===
+                  return Text(
+                    note.plainText,
+                    maxLines: gridMode ? 3 : 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: baseStyle,
+                  );
+                }),
               ],
               const SizedBox(height: 8),
               Row(

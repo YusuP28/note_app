@@ -90,6 +90,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   itemBuilder: (_, i) {
                     final n = p.notes[i];
                     return NoteCard(
+                      // ===FITUR 1: FTS5 full-text search START===
+                      snippet: p.getSnippet(n.id),
+                      // ===FITUR 1: FTS5 full-text search END===
                       note: n,
                       onTap: () => _openNote(n),
                       onLongPress: () {},

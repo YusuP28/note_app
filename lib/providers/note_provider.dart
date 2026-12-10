@@ -29,6 +29,10 @@ class NoteProvider extends ChangeNotifier {
   String? _error;
   SortBy _sortBy = SortBy.updatedDesc;
 
+  // ===FITUR 1: FTS5 full-text search START===
+  final Map<String, String> _snippets = {};
+  // ===FITUR 1: FTS5 full-text search END===
+
   List<Note> get notes => List.unmodifiable(_filtered);
   NoteFilter get filter => _filter;
   String? get notebookIdFilter => _notebookIdFilter;
@@ -37,6 +41,12 @@ class NoteProvider extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
   SortBy get sortBy => _sortBy;
+
+  // ===FITUR 1: FTS5 full-text search START===
+  /// Cuplikan hasil (dengan marker \u0001..\u0002 di sekitar istilah cocok)
+  /// per note id. UI mengganti marker menjadi HighlightedText.
+  String getSnippet(String noteId) => _snippets[noteId] ?? '';
+  // ===FITUR 1: FTS5 full-text search END===
 
   void setSortBy(SortBy s) {
     _sortBy = s;
@@ -88,29 +98,20 @@ class NoteProvider extends ChangeNotifier {
 
   Future<void> search(String q) async {
     _query = q.trim();
+    // ===FITUR 1: FTS5 full-text search START===
     if (_query.isEmpty) {
+      _snippets.clear();
       _applyFilter();
       notifyListeners();
       return;
     }
     try {
-      final db = await _db.database;
-      final esc = _query
-          .replaceAll(r'\', r'\\')
-          .replaceAll('%', r'\%')
-          .replaceAll('_', r'\_');
-      final like = '%$esc%';
-      final rows = await db.rawQuery(
-        "SELECT n.*, "
-        "(SELECT GROUP_CONCAT(tag_id) FROM note_tags WHERE note_id = n.id) "
-        "AS tag_ids "
-        "FROM notes n "
-        "WHERE n.is_trashed = 0 AND n.is_archived = 0 "
-        "AND (n.title LIKE ? ESCAPE '\\' OR n.plain_text LIKE ? ESCAPE '\\') "
-        "ORDER BY n.is_pinned DESC, n.updated_at DESC",
-        [like, like],
-      );
+      final rows = await _db.searchNotes(_query);
+      _snippets.clear();
       _filtered = rows.map((r) {
+        final id = r['id'] as String;
+        final snip = r['snippet'] as String?;
+        if (snip != null && snip.isNotEmpty) _snippets[id] = snip;
         final rawTags = r['tag_ids'] as String?;
         final tags = rawTags == null || rawTags.isEmpty
             ? const <String>[]
@@ -119,9 +120,11 @@ class NoteProvider extends ChangeNotifier {
       }).toList();
     } catch (e) {
       _filtered = [];
+      _snippets.clear();
       debugPrint('search error: $e');
     }
     notifyListeners();
+    // ===FITUR 1: FTS5 full-text search END===
   }
 
   void _applyFilter() {
