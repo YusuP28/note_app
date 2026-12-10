@@ -167,12 +167,13 @@ class NoteCard extends StatelessWidget {
                     fontSize: gridMode ? 11 : 13,
                     height: 1.3,
                   );
-                  if (snippet != null && snippet.isNotEmpty) {
+                  final snip = snippet;
+                  if (snip != null && snip.isNotEmpty) {
                     return RichText(
                       maxLines: gridMode ? 3 : 3,
                       overflow: TextOverflow.ellipsis,
                       text: buildSnippetSpan(
-                        snippet,
+                        snip,
                         base: baseStyle,
                         highlight: scheme.primary,
                       ),
