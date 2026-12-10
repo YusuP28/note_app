@@ -72,6 +72,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- Home screen widget — Catatan Terbaru (FITUR 2) -->
+        <receiver
+            android:name=".NotesWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.yusup28.note_app.WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/notes_widget_info" />
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

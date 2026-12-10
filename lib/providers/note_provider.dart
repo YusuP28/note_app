@@ -5,6 +5,9 @@ import '../models/note.dart';
 import '../services/database_service.dart';
 import '../services/attachment_service.dart';
 import '../services/alarm_service.dart';
+// ===FITUR 2: Home screen widget (pinned notes) START===
+import '../services/notes_widget_service.dart';
+// ===FITUR 2: Home screen widget (pinned notes) END===
 import 'settings_provider.dart';
 
 enum NoteFilter { all, pinned, archived, trashed }
@@ -32,6 +35,10 @@ class NoteProvider extends ChangeNotifier {
   // ===FITUR 1: FTS5 full-text search START===
   final Map<String, String> _snippets = {};
   // ===FITUR 1: FTS5 full-text search END===
+
+  // ===FITUR 2: Home screen widget (pinned notes) START===
+  final NotesWidgetService _widget = NotesWidgetService();
+  // ===FITUR 2: Home screen widget (pinned notes) END===
 
   List<Note> get notes => List.unmodifiable(_filtered);
   NoteFilter get filter => _filter;
@@ -69,6 +76,9 @@ class NoteProvider extends ChangeNotifier {
         _notes.add(Note.fromMap(r, tags: tags));
       }
       _applyFilter();
+      // ===FITUR 2: Home screen widget (pinned notes) START===
+      await _syncWidget();
+      // ===FITUR 2: Home screen widget (pinned notes) END===
     } catch (e, st) {
       _error = 'Load gagal: $e';
       debugPrint('NoteProvider.load ERROR: $e\n$st');
@@ -183,6 +193,16 @@ class NoteProvider extends ChangeNotifier {
     }
   }
 
+  // ===FITUR 2: Home screen widget (pinned notes) START===
+  /// Sinkronkan widget layar depan dengan catatan terbaru yang masih aktif.
+  Future<void> _syncWidget() async {
+    final active =
+        _notes.where((n) => !n.isTrashed && !n.isArchived).toList();
+    _sortList(active);
+    await _widget.updateFromNotes(active);
+  }
+  // ===FITUR 2: Home screen widget (pinned notes) END===
+
   Future<Note> addNote(
       {String title = '', String content = '', String? notebookId}) async {
     final now = DateTime.now();
@@ -199,6 +219,9 @@ class NoteProvider extends ChangeNotifier {
     _notes.insert(0, note);
     _applyFilter();
     notifyListeners();
+    // ===FITUR 2: Home screen widget (pinned notes) START===
+    await _syncWidget();
+    // ===FITUR 2: Home screen widget (pinned notes) END===
     return note;
   }
 
@@ -235,6 +258,9 @@ class NoteProvider extends ChangeNotifier {
     }
     _applyFilter();
     notifyListeners();
+    // ===FITUR 2: Home screen widget (pinned notes) START===
+    await _syncWidget();
+    // ===FITUR 2: Home screen widget (pinned notes) END===
   }
 
   String _buildNotifBody(Note note) {
@@ -306,6 +332,9 @@ class NoteProvider extends ChangeNotifier {
     _notes.removeWhere((n) => n.id == id);
     _applyFilter();
     notifyListeners();
+    // ===FITUR 2: Home screen widget (pinned notes) START===
+    await _syncWidget();
+    // ===FITUR 2: Home screen widget (pinned notes) END===
   }
 
   Future<void> emptyTrash() async {
@@ -319,6 +348,9 @@ class NoteProvider extends ChangeNotifier {
     _notes.removeWhere((n) => n.isTrashed);
     _applyFilter();
     notifyListeners();
+    // ===FITUR 2: Home screen widget (pinned notes) START===
+    await _syncWidget();
+    // ===FITUR 2: Home screen widget (pinned notes) END===
   }
 
   Future<void> purgeOldTrash({int days = 30}) async {

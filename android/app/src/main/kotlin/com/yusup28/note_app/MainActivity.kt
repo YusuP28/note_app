@@ -14,6 +14,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val CHANNEL = "note_app/alarm"
     private val GOOGLE_SIGN_IN_CHANNEL = "com.yusup28.note_app/google_sign_in"
+    // ===FITUR 2: Home screen widget (pinned notes) START===
+    private val WIDGET_CHANNEL = "com.yusup28.note_app/widget"
+    // ===FITUR 2: Home screen widget (pinned notes) END===
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -104,5 +107,27 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        // ===FITUR 2: Home screen widget (pinned notes) START===
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateNotes" -> {
+                        val notesJson = call.argument<String>("notesJson") ?: "[]"
+                        val prefs =
+                            getSharedPreferences("notes_widget", Context.MODE_PRIVATE)
+                        prefs.edit().putString("notes_json", notesJson).apply()
+                        result.success(true)
+                    }
+                    "requestUpdate" -> {
+                        val intent = Intent(NotesWidgetProvider.ACTION_DATA_CHANGED)
+                        intent.setPackage(packageName)
+                        sendBroadcast(intent)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // ===FITUR 2: Home screen widget (pinned notes) END===
     }
 }
