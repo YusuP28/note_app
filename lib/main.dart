@@ -8,14 +8,17 @@ import 'providers/notebook_provider.dart';
 import 'providers/tag_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/settings_provider.dart';
-import 'services/google_drive_service.dart';
+import 'services/google_drive_service.dart'
+    if (dart.library.html) 'services/google_drive_service_web.dart';
 import 'screens/notes/home_screen.dart';
 import 'screens/notes/edit_screen.dart';
 import 'screens/alarm/alarm_page_screen.dart';
 import 'services/migration_service.dart';
-import 'services/backup_service.dart';
+import 'services/backup_service.dart'
+    if (dart.library.html) 'services/backup_service_web.dart';
 import 'services/alarm_service.dart';
-import 'services/auto_backup_service.dart';
+import 'services/auto_backup_service.dart'
+    if (dart.library.html) 'services/auto_backup_service_web.dart';
 import 'services/image_attachment_service.dart';
 import 'services/notes_widget_service.dart';
 import 'models/note.dart';

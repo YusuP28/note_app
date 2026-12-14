@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../providers/settings_provider.dart';
-import 'backup_service.dart';
-import 'google_drive_service.dart';
+import 'backup_service.dart'
+    if (dart.library.html) 'backup_service_web.dart';
+import 'google_drive_service.dart'
+    if (dart.library.html) 'google_drive_service_web.dart';
 
 class AutoBackupService {
   static final AutoBackupService _i = AutoBackupService._();

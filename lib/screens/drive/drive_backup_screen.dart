@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/note_provider.dart';
-import '../../services/backup_service.dart';
-import '../../services/google_drive_service.dart';
-import '../../services/sync_service.dart';
+import '../../services/backup_service.dart'
+    if (dart.library.html) 'services/backup_service_web.dart';
+import '../../services/google_drive_service.dart'
+    if (dart.library.html) 'services/google_drive_service_web.dart';
+import '../../services/sync_service.dart'
+    if (dart.library.html) 'services/sync_service_web.dart';
 
 class DriveBackupScreen extends StatefulWidget {
   const DriveBackupScreen({super.key});
