@@ -5,7 +5,7 @@ import '../../models/attachment.dart';
 import '../../models/note.dart';
 import '../../services/attachment_service.dart';
 import '../../providers/note_provider.dart';
-import '../image_thumbnail.dart';
+import 'image_thumbnail.dart';
 
 /// Widget untuk menampilkan dan mengelola lampiran catatan
 class AttachmentList extends StatefulWidget {
