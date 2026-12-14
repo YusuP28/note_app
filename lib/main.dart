@@ -61,8 +61,7 @@ void _setupWidgetActionChannel() {
       case 'openNote':
         final noteId = call.arguments['noteId'] as String?;
         if (noteId != null) {
-          // Note: This will be handled when app launches
-          // The noteId can be passed via intent/args
+          _LauncherState.pendingWidgetNoteId = noteId;
         }
         break;
       case 'refreshWidget':
@@ -133,23 +132,15 @@ class _Launcher extends StatefulWidget {
 
 class _LauncherState extends State<_Launcher> {
   static const _alarmChannel = MethodChannel('note_app/alarm_page');
-  static const _widgetChannel = MethodChannel('com.yusup28.note_app/widget_action');
+  static String? pendingWidgetNoteId;
   bool _isAlarm = false;
   bool _checked = false;
   String? _widgetNoteId;
+  bool _handledWidgetNote = false;
 
   @override
   void initState() {
     super.initState();
-    // Listen for widget tap from native
-    _widgetChannel.setMethodCallHandler((call) async {
-      if (call.method == 'openNote') {
-        final noteId = call.arguments['noteId'] as String?;
-        if (noteId != null && mounted) {
-          setState(() => _widgetNoteId = noteId);
-        }
-      }
-    });
   }
 
   @override
@@ -158,6 +149,28 @@ class _LauncherState extends State<_Launcher> {
     if (!_checked) {
       _checked = true;
       _check();
+    }
+    // Handle pending widget noteId from native
+    if (!_handledWidgetNote && pendingWidgetNoteId != null) {
+      _handledWidgetNote = true;
+      _widgetNoteId = pendingWidgetNoteId;
+      pendingWidgetNoteId = null;
+      // Navigate after frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _widgetNoteId != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => EditScreen(
+              note: Note(
+                id: _widgetNoteId!,
+                createdAt: DateTime.now(),
+                updatedAt: DateTime.now(),
+              ),
+            )),
+          );
+          _widgetNoteId = null;
+        }
+      });
     }
   }
 
@@ -177,25 +190,6 @@ class _LauncherState extends State<_Launcher> {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
-    }
-    
-    // Handle widget tap
-    if (_widgetNoteId != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => EditScreen(
-              note: Note(
-                id: _widgetNoteId!,
-                createdAt: DateTime.now(),
-                updatedAt: DateTime.now(),
-              ),
-            )),
-          );
-          _widgetNoteId = null;
-        }
-      });
     }
     
     return _isAlarm ? const AlarmPageScreen() : const HomeScreen();
