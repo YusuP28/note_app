@@ -4,7 +4,10 @@ import 'package:file_picker/file_picker.dart';
 /// Pilih sumber lampiran: galeri, kamera, atau file
 Future<AttachmentPickerResult?> showAttachmentPickerSheet(
     BuildContext context) async {
-  return showModalBottomSheet<AttachmentPickerResult>(
+  final completer = Completer<AttachmentPickerResult?>();
+
+  // Show bottom sheet
+  showModalBottomSheet<AttachmentPickerResult>(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
@@ -41,14 +44,32 @@ Future<AttachmentPickerResult?> showAttachmentPickerSheet(
               icon: Icons.insert_drive_file_outlined,
               title: 'Dari File',
               subtitle: 'Pilih dokumen/PDF/file lain',
-              onTap: () => Navigator.pop(ctx, AttachmentPickerResult.file()),
+              onTap: () async {
+                Navigator.pop(ctx); // Close sheet
+                // Pick files
+                final files = await FilePicker.platform.pickFiles(
+                  allowMultiple: true,
+                  type: FileType.any,
+                );
+                if (files != null && files.files.isNotEmpty) {
+                  completer.complete(AttachmentPickerResult.file(files.files));
+                } else {
+                  completer.complete(null);
+                }
+              },
             ),
             const SizedBox(height: 8),
           ],
         ),
       ),
     ),
-  );
+  ).then((result) {
+    if (!completer.isCompleted) {
+      completer.complete(result);
+    }
+  });
+
+  return completer.future;
 }
 
 Widget _buildOption(BuildContext ctx,
