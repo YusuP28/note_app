@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 
 class ImageThumbnail extends StatelessWidget {
   final String path;
-  final VoidCallback onDelete;
-  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+  final VoidCallback? onTap;
   final double size;
+  final BoxFit fit;
 
   const ImageThumbnail({
     super.key,
     required this.path,
-    required this.onDelete,
-    required this.onTap,
+    this.onDelete,
+    this.onTap,
     this.size = 100,
+    this.fit = BoxFit.cover,
   });
 
   @override
@@ -31,27 +33,28 @@ class ImageThumbnail extends StatelessWidget {
               border: Border.all(color: Colors.black26),
               image: DecorationImage(
                 image: FileImage(file),
-                fit: BoxFit.cover,
+                fit: fit,
                 onError: (_, __) {},
               ),
             ),
           ),
         ),
-        Positioned(
-          top: 2,
-          right: 10,
-          child: GestureDetector(
-            onTap: onDelete,
-            child: Container(
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(
-                color: Colors.black54,
-                shape: BoxShape.circle,
+        if (onDelete != null)
+          Positioned(
+            top: 2,
+            right: 10,
+            child: GestureDetector(
+              onTap: onDelete,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  color: Colors.black54,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, size: 14, color: Colors.white),
               ),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
             ),
           ),
-        ),
       ],
     );
   }

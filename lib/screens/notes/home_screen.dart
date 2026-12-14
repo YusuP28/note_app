@@ -10,8 +10,10 @@ import '../../providers/notebook_provider.dart';
 import '../../providers/tag_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/lock_guard.dart';
+import '../../services/notes_widget_service.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/note_card.dart';
+import '../../widgets/tag_filter_bar.dart';
 import '../../themes/neumo.dart';
 import '../../widgets/note_context_sheet.dart';
 import '../../utils/app_routes.dart';
@@ -318,6 +320,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: _showSortMenu,
                   ),
                   IconButton(
+                    icon: const Icon(Icons.widgets_outlined),
+                    tooltip: 'Refresh Widget',
+                    onPressed: () async {
+                      await NotesWidgetService().refreshWidget();
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Widget direfresh')),
+                        );
+                      }
+                    },
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.search),
                     onPressed: () => Navigator.push(
                       context,
@@ -362,8 +376,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         title: 'Belum ada catatan',
                         subtitle: 'Tap tombol + untuk mulai',
                       )
-                    : s.view == ViewMode.grid
-                        ? GridView.builder(
+                    : Column(
+                        children: [
+                          // Tag filter bar
+                          TagFilterBar(
+                            selectedTagId: p.tagIdFilter,
+                            onTagSelected: (tagId) {
+                              p.setTagFilter(tagId);
+                              p.setNotebookFilter(null);
+                            },
+                          ),
+                          // Note list
+                          Expanded(
+                            child: s.view == ViewMode.grid
+                                ? GridView.builder(
                             padding: const EdgeInsets.symmetric(
                                 vertical: 6, horizontal: 4),
                             gridDelegate:
@@ -389,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : () => _showContextMenu(n),
                               );
                             },
-                          )
+                          ),
                         : ListView.builder(
                             padding:
                                 const EdgeInsets.symmetric(vertical: 6),

@@ -70,22 +70,16 @@ Future<String?> showNoteContextSheet(BuildContext context, Note note) async {
           ),
           // Aksi: Arsip
           _tile(ctx, Icons.archive_outlined, 'Arsipkan', 'archive'),
-            // Aksi: Kunci / Buka Kunci
-            _tile(
-              ctx,
-              note.isLocked ? Icons.lock_open : Icons.lock_outline,
-              note.isLocked ? 'Buka Kunci' : 'Kunci Catatan',
-              'lock',
-            ),
-          // ===FITUR 4: Export PDF catatan START===
-          // Aksi: Bagikan sebagai PDF
-          _tile(ctx, Icons.picture_as_pdf_outlined, 'Bagikan sebagai PDF', 'export_pdf'),
-          // ===FITUR 4: Export PDF catatan END===
-          // Aksi: Bagikan sebagai TXT
-          _tile(ctx, Icons.text_snippet_outlined,
-              'Bagikan sebagai .txt', 'share_txt'),
-          // Aksi: Bagikan sebagai teks
-          _tile(ctx, Icons.share_outlined, 'Bagikan sebagai Teks', 'share_text'),
+          // Aksi: Kunci / Buka Kunci
+          _tile(
+            ctx,
+            note.isLocked ? Icons.lock_open : Icons.lock_outline,
+            note.isLocked ? 'Buka Kunci' : 'Kunci Catatan',
+            'lock',
+          ),
+          const Divider(height: 1),
+          // Aksi: Bagikan (sub-menu)
+          _tile(ctx, Icons.share_outlined, 'Bagikan...', 'share'),
           // Aksi: Salin ke clipboard
           _tile(ctx, Icons.copy_all_outlined, 'Salin Teks', 'copy'),
           // Aksi: Info
@@ -154,6 +148,15 @@ Future<void> handleNoteAction(
         _snack(context, note.isPinned ? 'Disematkan' : 'Lepas sematan');
       } catch (e) {
         debugPrint('context pin error: $e');
+      }
+      break;
+
+    case 'share':
+      if (!await assertUnlocked(context, note)) return;
+      try {
+        await _showShareMenu(context, note);
+      } catch (e) {
+        debugPrint('context share error: $e');
       }
       break;
 
@@ -258,6 +261,96 @@ Future<void> handleNoteAction(
         debugPrint('context trash error: $e');
       }
       break;
+  }
+}
+
+/// Show share format menu
+Future<void> _showShareMenu(BuildContext context, Note note) async {
+  final export = ExportService();
+  final scheme = Theme.of(context).colorScheme;
+  
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Bagikan Catatan',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: Icon(Icons.description_outlined, color: scheme.primary),
+            title: const Text('Teks (.txt)'),
+            subtitle: const Text('File teks biasa'),
+            onTap: () => Navigator.pop(ctx, 'txt'),
+          ),
+          ListTile(
+            leading: Icon(Icons.code_outlined, color: scheme.primary),
+            title: const Text('Markdown (.md)'),
+            subtitle: const Text('Format Markdown dengan header'),
+            onTap: () => Navigator.pop(ctx, 'md'),
+          ),
+          ListTile(
+            leading: Icon(Icons.web_outlined, color: scheme.primary),
+            title: const Text('HTML (.html)'),
+            subtitle: const Text('File HTML dengan styling'),
+            onTap: () => Navigator.pop(ctx, 'html'),
+          ),
+          ListTile(
+            leading: Icon(Icons.picture_as_pdf_outlined, color: scheme.primary),
+            title: const Text('PDF (.pdf)'),
+            subtitle: const Text('File PDF (butuh native Android)'),
+            onTap: () => Navigator.pop(ctx, 'pdf'),
+          ),
+          ListTile(
+            leading: Icon(Icons.content_copy_outlined, color: scheme.primary),
+            title: const Text('Salin ke Clipboard'),
+            subtitle: const Text('Teks biasa tanpa file'),
+            onTap: () => Navigator.pop(ctx, 'clipboard'),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  
+  if (action == null) return;
+  
+  try {
+    switch (action) {
+      case 'txt':
+        await export.shareAsTxt(note);
+        break;
+      case 'md':
+        await export.shareAsMarkdown(note);
+        break;
+      case 'html':
+        await export.shareAsHtml(note);
+        break;
+      case 'pdf':
+        await export.shareAsPdfFile(note);
+        break;
+      case 'clipboard':
+        final content = note.title.isEmpty
+            ? note.plainText
+            : '${note.title}\n\n${note.plainText}';
+        await Clipboard.setData(ClipboardData(text: content));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Tersalin ke clipboard'), duration: Duration(seconds: 1)),
+          );
+        }
+        break;
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal bagikan: $e')),
+      );
+    }
   }
 }
 

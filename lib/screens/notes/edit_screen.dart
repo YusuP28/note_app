@@ -15,7 +15,11 @@ import '../../providers/tag_provider.dart';
 import '../../utils/date_utils.dart';
 import '../../services/quill_image_service.dart';
 import '../../services/image_attachment_service.dart';
+import '../../services/attachment_service.dart';
+import '../../services/export_service.dart';
 import '../../widgets/image_picker_sheet.dart';
+import '../../widgets/attachment_picker_sheet.dart';
+import '../../widgets/attachment_list.dart';
 import '../../widgets/local_image_embed.dart';
 
 class EditScreen extends StatefulWidget {
@@ -45,6 +49,11 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
   String? _searchQuery; // Kata kunci pencarian untuk highlight
   List<int> _highlightPositions = []; // Posisi offset dari highlight
   int _currentHighlightIndex = 0; // Index highlight saat ini
+
+  // Lampiran
+  final AttachmentService _attachmentService = AttachmentService();
+  List<Attachment> _attachments = [];
+  bool _loadingAttachments = false;
 
   String get _draftKeyTitle => 'draft_${_working.id}_title';
   String get _draftKeyContent => 'draft_${_working.id}_content';
@@ -81,6 +90,7 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
     _titleCtrl.addListener(_onDraftChange);
     _contentCtrl.addListener(_onDraftChange);
     if (!widget.readOnly) _restoreDraft();
+    _loadAttachments();
   }
 
   /// Hapus semua highlight kuning (BackgroundAttribute) dari dokumen
@@ -291,6 +301,12 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
         created.bgOpacity = _bgOpacity;
         await p.updateNote(created);
         if (_reminder != null) await p.setReminder(created, _reminder);
+
+        // Update attachment noteId from 'temp' to actual note ID
+        if (_attachments.isNotEmpty) {
+          await _attachmentService.updateTempAttachmentsNoteId('temp', created.id);
+        }
+
         _working = created;
         _isNew = false;
       } else {
@@ -352,6 +368,83 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
     }
     if (path != null) {
       setState(() => _bgImagePath = path);
+    }
+  }
+
+  /// Load lampiran dari database
+  Future<void> _loadAttachments() async {
+    setState(() => _loadingAttachments = true);
+    try {
+      final attachments = await _attachmentService.getAttachmentsForNote(_working.id);
+      if (mounted) {
+        setState(() {
+          _attachments = attachments;
+          _loadingAttachments = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _loadingAttachments = false);
+    }
+  }
+
+  /// Pilih dan simpan lampiran (gambar/video/file)
+  Future<void> _pickAttachment() async {
+    final result = await showAttachmentPickerSheet(context);
+    if (result == null) return;
+
+    List<String> paths = [];
+
+    if (result.source == AttachmentSource.gallery) {
+      final files = await ImageAttachmentService().pickFromGallery();
+      paths = files;
+    } else if (result.source == AttachmentSource.camera) {
+      final path = await ImageAttachmentService().pickFromCamera();
+      if (path != null) paths = [path];
+    } else if (result.source == AttachmentSource.file && result.files != null) {
+      paths = result.files!.map((f) => f.path!).toList();
+    }
+
+    if (paths.isEmpty) return;
+
+    // Simpan sebagai lampiran
+    for (final path in paths) {
+      try {
+        String type = Attachment.typeFile;
+        if (path.toLowerCase().endsWith('.jpg') ||
+            path.toLowerCase().endsWith('.jpeg') ||
+            path.toLowerCase().endsWith('.png') ||
+            path.toLowerCase().endsWith('.webp') ||
+            path.toLowerCase().endsWith('.gif') ||
+            path.toLowerCase().endsWith('.heic')) {
+          type = Attachment.typeImage;
+        } else if (path.toLowerCase().endsWith('.mp4') ||
+            path.toLowerCase().endsWith('.mov') ||
+            path.toLowerCase().endsWith('.avi') ||
+            path.toLowerCase().endsWith('.mkv')) {
+          type = Attachment.typeVideo;
+        } else if (path.toLowerCase().endsWith('.mp3') ||
+            path.toLowerCase().endsWith('.wav') ||
+            path.toLowerCase().endsWith('.m4a') ||
+            path.toLowerCase().endsWith('.ogg')) {
+          type = Attachment.typeAudio;
+        }
+
+        await _attachmentService.saveAttachment(
+          noteId: _working.id.isEmpty ? 'temp' : _working.id,
+          sourcePath: path,
+          type: type,
+        );
+      } catch (e) {
+        debugPrint('Save attachment error: $e');
+      }
+    }
+
+    // Reload lampiran
+    await _loadAttachments();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${paths.length} lampiran ditambahkan')),
+      );
     }
   }
 
@@ -560,6 +653,7 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
                   case 'notebook': _pickNotebook(notebooks); break;
                   case 'tag': _pickTags(tags); break;
                   case 'image': _insertImage(); break;
+                  case 'attachment': _pickAttachment(); break;
                   case 'read_preview':
                     if (!_isNew && widget.note != null) {
                       Navigator.pushReplacement(
@@ -587,7 +681,15 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
                   child: Row(children: [
                     Icon(Icons.image_outlined, size: 20),
                     SizedBox(width: 12),
-                    Text('Tambah Gambar'),
+                    Text('Tambah Gambar (Embed)'),
+                  ]),
+                ),
+                const PopupMenuItem(
+                  value: 'attachment',
+                  child: Row(children: [
+                    Icon(Icons.attach_file_outlined, size: 20),
+                    SizedBox(width: 12),
+                    Text('Tambah Lampiran'),
                   ]),
                 ),
                 const PopupMenuDivider(),
@@ -814,6 +916,8 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (!widget.readOnly && _attachments.isNotEmpty)
+                  AttachmentList(note: _working, onChanged: _loadAttachments),
                 if (_working.tagIds.isNotEmpty) _tagChips(tags, textColor),
               ],
                   ),
@@ -855,17 +959,91 @@ class _EditScreenState extends State<EditScreen> with WidgetsBindingObserver {
 
   Future<void> _shareReadOnly(BuildContext context) async {
     if (widget.note == null) return;
-    final content = widget.note!.title.isEmpty
-        ? widget.note!.plainText
-        : '${widget.note!.title}\n\n${widget.note!.plainText}';
-    await Clipboard.setData(ClipboardData(text: content));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tersalin ke clipboard'),
-          duration: Duration(seconds: 1),
+    final export = ExportService();
+    final scheme = Theme.of(context).colorScheme;
+    
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Bagikan Catatan',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.description_outlined, color: scheme.primary),
+              title: const Text('Teks (.txt)'),
+              subtitle: const Text('File teks biasa'),
+              onTap: () => Navigator.pop(ctx, 'txt'),
+            ),
+            ListTile(
+              leading: Icon(Icons.code_outlined, color: scheme.primary),
+              title: const Text('Markdown (.md)'),
+              subtitle: const Text('Format Markdown dengan header'),
+              onTap: () => Navigator.pop(ctx, 'md'),
+            ),
+            ListTile(
+              leading: Icon(Icons.web_outlined, color: scheme.primary),
+              title: const Text('HTML (.html)'),
+              subtitle: const Text('File HTML dengan styling'),
+              onTap: () => Navigator.pop(ctx, 'html'),
+            ),
+            ListTile(
+              leading: Icon(Icons.picture_as_pdf_outlined, color: scheme.primary),
+              title: const Text('PDF (.pdf)'),
+              subtitle: const Text('File PDF (butuh native Android)'),
+              onTap: () => Navigator.pop(ctx, 'pdf'),
+            ),
+            ListTile(
+              leading: Icon(Icons.content_copy_outlined, color: scheme.primary),
+              title: const Text('Salin ke Clipboard'),
+              subtitle: const Text('Teks biasa tanpa file'),
+              onTap: () => Navigator.pop(ctx, 'clipboard'),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
-      );
+      ),
+    );
+    
+    if (action == null || widget.note == null) return;
+    
+    try {
+      switch (action) {
+        case 'txt':
+          await export.shareAsTxt(widget.note!);
+          break;
+        case 'md':
+          await export.shareAsMarkdown(widget.note!);
+          break;
+        case 'html':
+          await export.shareAsHtml(widget.note!);
+          break;
+        case 'pdf':
+          await export.shareAsPdfFile(widget.note!);
+          break;
+        case 'clipboard':
+          final content = widget.note!.title.isEmpty
+              ? widget.note!.plainText
+              : '${widget.note!.title}\n\n${widget.note!.plainText}';
+          await Clipboard.setData(ClipboardData(text: content));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Tersalin ke clipboard'), duration: Duration(seconds: 1)),
+            );
+          }
+          break;
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal bagikan: $e')),
+        );
+      }
     }
   }
   Future<void> _pickReminder() async {

@@ -44,6 +44,57 @@ class SettingsScreen extends StatelessWidget {
               val ? ThemeMode.dark : ThemeMode.light,
             ),
           ),
+          // Theme Scheduler
+          SwitchListTile(
+            secondary: const Icon(Icons.schedule_outlined),
+            title: const Text('Jadwal Tema Otomatis'),
+            subtitle: Text(themeProvider.scheduleDescription),
+            value: themeProvider.scheduleEnabled,
+            onChanged: (val) => themeProvider.setScheduleEnabled(val),
+          ),
+          if (themeProvider.scheduleEnabled) ...[
+            ListTile(
+              leading: const Icon(Icons.nightlight_round),
+              title: const Text('Mulai Mode Gelap'),
+              subtitle: Text(
+                  '${themeProvider.darkStartHour.toString().padLeft(2, '0')}:00'),
+              trailing: DropdownButton<int>(
+                value: themeProvider.darkStartHour,
+                items: List.generate(24, (h) => DropdownMenuItem(
+                  value: h,
+                  child: Text('${h.toString().padLeft(2, '0')}:00'),
+                )),
+                onChanged: (val) {
+                  if (val != null) themeProvider.setDarkStartHour(val);
+                },
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.wb_sunny_outlined),
+              title: const Text('Mulai Mode Terang'),
+              subtitle: Text(
+                  '${themeProvider.darkEndHour.toString().padLeft(2, '0')}:00'),
+              trailing: DropdownButton<int>(
+                value: themeProvider.darkEndHour,
+                items: List.generate(24, (h) => DropdownMenuItem(
+                  value: h,
+                  child: Text('${h.toString().padLeft(2, '0')}:00'),
+                )),
+                onChanged: (val) {
+                  if (val != null) themeProvider.setDarkEndHour(val);
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                themeProvider.shouldBeDarkNow
+                    ? 'Sekarang: Mode Gelap (otomatis)'
+                    : 'Sekarang: Mode Terang (otomatis)',
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+          ],
           ListTile(
             leading: const Icon(Icons.wallpaper_outlined),
             title: const Text('Background Aplikasi (Global)'),

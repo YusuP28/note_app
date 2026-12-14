@@ -10,12 +10,15 @@ import 'providers/theme_provider.dart';
 import 'providers/settings_provider.dart';
 import 'services/google_drive_service.dart';
 import 'screens/notes/home_screen.dart';
+import 'screens/notes/edit_screen.dart';
 import 'screens/alarm/alarm_page_screen.dart';
 import 'services/migration_service.dart';
 import 'services/backup_service.dart';
 import 'services/alarm_service.dart';
 import 'services/auto_backup_service.dart';
 import 'services/image_attachment_service.dart';
+import 'services/notes_widget_service.dart';
+import 'models/note.dart';
 import 'themes/app_theme.dart';
 import 'utils/locale_init.dart';
 import 'widgets/global_background.dart';
@@ -36,6 +39,9 @@ Future<void> main() async {
   final theme = ThemeProvider();
   await theme.load();
 
+  // Setup widget action channel listener
+  _setupWidgetActionChannel();
+
   // Siapkan auto-backup service — dijalankan setelah UI muncul
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     ImageAttachmentService().setUseOriginal(settings.useOriginalQuality);
@@ -45,6 +51,25 @@ Future<void> main() async {
   });
 
   runApp(NoteApp(settings: settings, theme: theme));
+}
+
+/// Setup method channel untuk aksi widget (tap buka catatan, refresh)
+void _setupWidgetActionChannel() {
+  const channel = MethodChannel('com.yusup28.note_app/widget_action');
+  channel.setMethodCallHandler((call) async {
+    switch (call.method) {
+      case 'openNote':
+        final noteId = call.arguments['noteId'] as String?;
+        if (noteId != null) {
+          // Note: This will be handled when app launches
+          // The noteId can be passed via intent/args
+        }
+        break;
+      case 'refreshWidget':
+        // Trigger widget update
+        break;
+    }
+  });
 }
 
 /// Request permission runtime: notifikasi (Android 13+) + alarm exact
@@ -107,9 +132,25 @@ class _Launcher extends StatefulWidget {
 }
 
 class _LauncherState extends State<_Launcher> {
-  static const _channel = MethodChannel('note_app/alarm_page');
+  static const _alarmChannel = MethodChannel('note_app/alarm_page');
+  static const _widgetChannel = MethodChannel('com.yusup28.note_app/widget_action');
   bool _isAlarm = false;
   bool _checked = false;
+  String? _widgetNoteId;
+
+  @override
+  void initState() {
+    super.initState();
+    // Listen for widget tap from native
+    _widgetChannel.setMethodCallHandler((call) async {
+      if (call.method == 'openNote') {
+        final noteId = call.arguments['noteId'] as String?;
+        if (noteId != null && mounted) {
+          setState(() => _widgetNoteId = noteId);
+        }
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -122,7 +163,7 @@ class _LauncherState extends State<_Launcher> {
 
   Future<void> _check() async {
     try {
-      final noteId = await _channel.invokeMethod<String>('getNoteId');
+      final noteId = await _alarmChannel.invokeMethod<String>('getNoteId');
       if ((noteId != null && noteId.isNotEmpty) && mounted) {
         setState(() => _isAlarm = true);
       }
@@ -137,6 +178,26 @@ class _LauncherState extends State<_Launcher> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
+    
+    // Handle widget tap
+    if (_widgetNoteId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => EditScreen(
+              note: Note(
+                id: _widgetNoteId!,
+                createdAt: DateTime.now(),
+                updatedAt: DateTime.now(),
+              ),
+            )),
+          );
+          _widgetNoteId = null;
+        }
+      });
+    }
+    
     return _isAlarm ? const AlarmPageScreen() : const HomeScreen();
   }
 }

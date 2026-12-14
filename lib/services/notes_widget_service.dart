@@ -10,6 +10,8 @@ import '../models/note.dart';
 class NotesWidgetService {
   static const MethodChannel _channel =
       MethodChannel('com.yusup28.note_app/widget');
+  static const MethodChannel _actionChannel =
+      MethodChannel('com.yusup28.note_app/widget_action');
 
   /// Perbarui widget dengan [notes] terbaru (dipanggil dari provider).
   Future<void> updateFromNotes(List<Note> notes, {int limit = 5}) async {
@@ -22,6 +24,23 @@ class NotesWidgetService {
     } on MissingPluginException {
       // Web/desktop tidak punya method channel — abaikan.
     }
+  }
+
+  /// Refresh widget secara manual (dipanggil dari UI)
+  Future<void> refreshWidget() async {
+    try {
+      await _actionChannel.invokeMethod('refreshWidget');
+    } on PlatformException {
+      // Channel belum siap
+    } on MissingPluginException {
+      // Web/desktop
+    }
+  }
+
+  /// Buka catatan dari widget tap (native -> Flutter)
+  static Future<void> handleWidgetTap(String noteId) async {
+    // This will be called from native via MethodChannel
+    // The app needs to handle this when launched from widget
   }
 
   Map<String, dynamic> _toMap(Note n) {

@@ -5,17 +5,28 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ## [Unreleased]
 
+---
+
+## [2.7.0] - 2026-12-14
+
 ### Ditambahkan
-- **Fondasi lampiran media** — tabel `note_attachments`, model `Attachment`, dan `AttachmentService` (simpan/hapus/bersihkan orphan)
-- **Backup v3 (ZIP)** — `data.json` + folder `attachments/`, restore dengan urutan FK yang benar
-- **Versi aplikasi dinamis** via `package_info_plus`
+- **UI Lampiran di Editor** — pilih gambar/video/file dari galeri, kamera, atau file manager; tampil thumbnail inline; hapus lampiran per item
+- **Sync 2-Arah Google Drive** — Push (upload lokal ke Drive), Pull (download & merge dari Drive), Sync Otomatis (timestamp-based bidirectional)
+- **Filter Tag di Home Screen** — chip horizontal scrollable untuk filter cepat catatan per tag
+- **Export Share ke PDF/HTML/Markdown** — bagikan catatan sebagai .txt, .md, .html, .pdf, atau salin ke clipboard
+- **Scheduler Tema Otomatis** — dark/light mode berdasarkan jam (contoh: gelap 19:00–07:00), cek tiap menit
+- **Search Filter Lanjutan** — filter pencarian by notebook, tag, rentang tanggal, dan hanya dengan lampiran
+- **Widget Perbaikan** — tap buka catatan dari widget home screen; tombol refresh manual di AppBar
 
 ### Diubah
 - **Lokasi backup ZIP** dipindah ke folder publik `/sdcard/Download/note_app/` (folder dibuat otomatis; fallback ke folder aplikasi jika izin ditolak)
+- **Backup v3 (ZIP)** — `data.json` + folder `attachments/`, restore dengan urutan FK yang benar (notebook → tag → catatan → relasi → lampiran)
+- **Versi aplikasi dinamis** via `package_info_plus`
 
 ### Diperbaiki
 - Urutan restore backup: notebook → tag → catatan → relasi tag → lampiran (sebelumnya catatan di-insert sebelum notebook)
 - Auto-backup, backup lokal, dan Google Drive sekarang menyertakan lampiran media
+- **Fondasi lampiran media** — tabel `note_attachments`, model `Attachment`, dan `AttachmentService` (simpan/hapus/bersihkan orphan)
 
 ---
 

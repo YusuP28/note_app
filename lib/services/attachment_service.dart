@@ -127,4 +127,15 @@ class AttachmentService {
 
     return deleted;
   }
+
+  /// Update noteId for temporary attachments (when note is created)
+  Future<void> updateTempAttachmentsNoteId(String tempNoteId, String realNoteId) async {
+    final db = await _database.database;
+    await db.update(
+      'note_attachments',
+      {'note_id': realNoteId},
+      where: 'note_id = ?',
+      whereArgs: [tempNoteId],
+    );
+  }
 }

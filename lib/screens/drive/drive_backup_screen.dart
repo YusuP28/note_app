@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/note_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/google_drive_service.dart';
+import '../../services/sync_service.dart';
 
 class DriveBackupScreen extends StatefulWidget {
   const DriveBackupScreen({super.key});
@@ -15,8 +15,11 @@ class DriveBackupScreen extends StatefulWidget {
 
 class _DriveBackupScreenState extends State<DriveBackupScreen> {
   final _drive = GoogleDriveService();
+  final _sync = SyncService();
   bool _busy = false;
   String _status = '';
+  SyncStatus _syncStatus = SyncStatus.idle;
+  DateTime? _lastSyncTime;
 
   @override
   void initState() {
@@ -24,6 +27,18 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
     _drive.signInSilently().then((_) {
       if (mounted) setState(() {});
     });
+    _loadSyncInfo();
+  }
+
+  Future<void> _loadSyncInfo() async {
+    final enabled = await _sync.isEnabled();
+    final time = await _sync.getLastSyncTime();
+    if (mounted) {
+      setState(() {
+        _syncStatus = _sync.status;
+        _lastSyncTime = time;
+      });
+    }
   }
 
   Future<void> _signIn() async {
@@ -38,6 +53,7 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
         _show('Login dibatalkan atau gagal. Coba lagi atau cek koneksi.');
       } else {
         _show('Login OK: ${acc.email}');
+        await _sync.setEnabled(true);
       }
     } catch (e) {
       _show('Login gagal: $e');
@@ -52,32 +68,23 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
 
   Future<void> _signOut() async {
     await _drive.signOut();
+    await _sync.setEnabled(false);
     if (mounted) setState(() {});
     _show('Logout OK');
   }
 
-  Future<void> _backup() async {
+  Future<void> _pushToDrive() async {
     if (!mounted) return;
     setState(() {
       _busy = true;
-      _status = 'Menyiapkan backup...';
+      _status = 'Push ke Drive...';
     });
     try {
-      // Export semua data + lampiran
-      final path = await BackupService().exportAll();
-      final bytes = await BackupService().readBytes(path);
-
-      setState(() => _status = 'Upload ke Drive...');
-      final fileName =
-          'note_app_backup_${DateTime.now().millisecondsSinceEpoch}.zip';
-      final id = await _drive.uploadBackup(
-        fileName: fileName,
-        bytes: bytes,
-      );
-
-      _show('Backup OK: ${id?.substring(0, 8)}...');
+      final result = await _sync.pushToDrive();
+      _show(result.message);
+      await _loadSyncInfo();
     } catch (e) {
-      _show('Backup gagal: $e');
+      _show('Push gagal: $e');
     } finally {
       if (mounted)
         setState(() {
@@ -87,9 +94,56 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
     }
   }
 
-  Future<void> _restore() async {
+  Future<void> _pullFromDrive() async {
     if (!mounted) return;
-    // List semua backup
+    setState(() {
+      _busy = true;
+      _status = 'Pull dari Drive...';
+    });
+    try {
+      final result = await _sync.pullFromDrive();
+      _show(result.message);
+      if (result.success) {
+        await context.read<NoteProvider>().load();
+      }
+      await _loadSyncInfo();
+    } catch (e) {
+      _show('Pull gagal: $e');
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _status = '';
+        });
+    }
+  }
+
+  Future<void> _fullSync() async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _status = 'Sync...';
+    });
+    try {
+      final result = await _sync.fullSync();
+      _show(result.message);
+      if (result.success) {
+        await context.read<NoteProvider>().load();
+      }
+      await _loadSyncInfo();
+    } catch (e) {
+      _show('Sync gagal: $e');
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _status = '';
+        });
+    }
+  }
+
+  Future<void> _listBackups() async {
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _status = 'Ambil daftar backup...';
@@ -140,7 +194,6 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
       }
 
       if (!mounted) return;
-      // Tulis ke temp file
       setState(() => _status = 'Restore data...');
       final tmpPath = await BackupService().writeTempBackup(
         bytes,
@@ -163,6 +216,26 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
     }
   }
 
+  Future<void> _exportLocal() async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _status = 'Export lokal...';
+    });
+    try {
+      final path = await BackupService().exportAll();
+      _show('Backup lokal: $path');
+    } catch (e) {
+      _show('Export gagal: $e');
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _status = '';
+        });
+    }
+  }
+
   void _show(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -170,19 +243,26 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
     );
   }
 
-  String _lastSyncInfo() {
-    return 'Terakhir sync: Belum ada (klik Backup untuk sync)';
+  String _formatSyncTime(DateTime? time) {
+    if (time == null) return 'Belum pernah sync';
+    final now = DateTime.now();
+    final diff = now.difference(time);
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inHours < 1) return '${diff.inMinutes} menit lalu';
+    if (diff.inDays < 1) return '${diff.inHours} jam lalu';
+    return '${diff.inDays} hari lalu';
   }
 
   @override
   Widget build(BuildContext context) {
     final user = _drive.currentUser;
     final scheme = Theme.of(context).colorScheme;
+    final isLoggedIn = user != null;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('Google Drive Backup'),
+        title: const Text('Google Drive Sync'),
         backgroundColor: Colors.transparent,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -235,49 +315,118 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
 
           const SizedBox(height: 8),
 
-          // Info terakhir sync
-          if (user != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Text(
-                _lastSyncInfo(),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
+          // Info sync
+          if (isLoggedIn)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          _syncStatus == SyncStatus.success
+                              ? Icons.check_circle
+                              : _syncStatus == SyncStatus.error
+                                  ? Icons.error
+                                  : Icons.sync,
+                          color: _syncStatus == SyncStatus.success
+                              ? Colors.green
+                              : _syncStatus == SyncStatus.error
+                                  ? Colors.red
+                                  : scheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Status Sync: ${_syncStatus.name.toUpperCase()}',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Terakhir sync: ${_formatSyncTime(_lastSyncTime)}',
+                      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                    ),
+                    if (_sync.lastError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Error: ${_sync.lastError}',
+                        style: TextStyle(fontSize: 12, color: Colors.red),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
 
-          // Tombol backup
+          const SizedBox(height: 16),
+
+          // Sync Actions
+          if (isLoggedIn) ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.sync, color: Colors.blue),
+                title: const Text('Sync Otomatis (Bidirectional)'),
+                subtitle: const Text('Push jika lokal baru, Pull jika Drive baru'),
+                enabled: !_busy,
+                onTap: _busy ? null : _fullSync,
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.cloud_upload_outlined),
+                title: const Text('Push ke Drive (Upload)'),
+                subtitle: const Text('Kirim backup lokal ke Google Drive'),
+                enabled: !_busy,
+                onTap: _busy ? null : _pushToDrive,
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.cloud_download_outlined),
+                title: const Text('Pull dari Drive (Download)'),
+                subtitle: const Text('Ambil backup terbaru dari Drive & merge'),
+                enabled: !_busy,
+                onTap: _busy ? null : _pullFromDrive,
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+
+          // Local Backup
           Card(
             child: ListTile(
-              leading: const Icon(Icons.cloud_upload_outlined),
-              title: const Text('Backup ke Drive'),
-              subtitle: const Text('Upload semua catatan + lampiran (ZIP)'),
-              enabled: user != null && !_busy,
-              onTap: (user == null || _busy) ? null : _backup,
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('Export Backup Lokal (ZIP)'),
+              subtitle: const Text('Simpan backup ke penyimpanan perangkat'),
+              enabled: !_busy,
+              onTap: _busy ? null : _exportLocal,
             ),
           ),
 
-          // Tombol restore
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cloud_download_outlined),
-              title: const Text('Restore dari Drive'),
-              subtitle: const Text('Download backup ZIP + replace semua data'),
-              enabled: user != null && !_busy,
-              onTap: (user == null || _busy) ? null : _restore,
+          // Restore from Drive (manual pick)
+          if (isLoggedIn)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.restore_outlined),
+                title: const Text('Restore dari Backup Tertentu'),
+                subtitle: const Text('Pilih backup manual dari daftar Drive'),
+                enabled: !_busy,
+                onTap: _busy ? null : _listBackups,
+              ),
             ),
-          ),
 
           const SizedBox(height: 24),
           const Divider(),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
-              'Catatan: backup disimpan di folder tersembunyi Google Drive '
-              '(appDataFolder). Tidak terlihat di Drive app, hanya bisa '
-              'diakses oleh Catatanku.',
+              'Catatan: Sync menggunakan appDataFolder Google Drive (tersembunyi). '
+              'Backup format v3 (ZIP: data.json + attachments/). '
+              'Sync otomatis memutuskan arah berdasarkan timestamp.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
