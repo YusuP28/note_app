@@ -19,7 +19,8 @@ import 'services/alarm_service.dart'
     if (dart.library.html) 'services/alarm_service_web.dart';
 import 'services/auto_backup_service.dart'
     if (dart.library.html) 'services/auto_backup_service_web.dart';
-import 'services/image_attachment_service.dart';
+import 'services/image_attachment_service.dart'
+    if (dart.library.html) 'services/image_attachment_service_web.dart';
 import 'services/notes_widget_service.dart';
 import 'models/note.dart';
 import 'themes/app_theme.dart';

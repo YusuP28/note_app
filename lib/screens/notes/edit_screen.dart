@@ -13,8 +13,10 @@ import '../../providers/note_provider.dart';
 import '../../providers/notebook_provider.dart';
 import '../../providers/tag_provider.dart';
 import '../../utils/date_utils.dart';
-import '../../services/quill_image_service.dart';
-import '../../services/image_attachment_service.dart';
+import '../../services/quill_image_service.dart'
+    if (dart.library.html) 'services/quill_image_service_web.dart';
+import '../../services/image_attachment_service.dart'
+    if (dart.library.html) 'services/image_attachment_service_web.dart';
 import '../../services/attachment_service.dart';
 import '../../services/export_service.dart';
 import '../../widgets/image_picker_sheet.dart';

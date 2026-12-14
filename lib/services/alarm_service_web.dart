@@ -6,7 +6,15 @@ class AlarmService {
   factory AlarmService() => _i;
   AlarmService._();
 
-  Future<bool> testNow() async => false;
-  Future<void> schedule({required String noteId, required String title, required String body, required DateTime when}) async {}
-  Future<void> cancel(String noteId) async {}
+  Future<bool> canScheduleExact() async => false;
+  Future<bool> requestExactPermission() async => false;
+  Future<bool> schedule({
+    required String noteId,
+    required String title,
+    required String body,
+    required DateTime when,
+  }) async => false;
+  Future<bool> cancel(String noteId) async => false;
+  Future<bool> openChannelSettings({String? channelId}) async => false;
+  Future<bool> testNow({String? title, String? body}) async => false;
 }
